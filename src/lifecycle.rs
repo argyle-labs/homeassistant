@@ -294,6 +294,10 @@ pub struct HaUpdateArgs {
     #[arg(long, default_value = "compose.yml")]
     #[serde(default = "default_compose")]
     pub compose_file: String,
+    /// Pull and recreate. Without it the call returns the planned commands.
+    #[arg(long)]
+    #[serde(default)]
+    pub execute: bool,
 }
 
 fn default_compose() -> String {
@@ -310,8 +314,12 @@ fn default_compose() -> String {
 #[serde(rename_all = "camelCase")]
 #[derive(Debug)]
 pub struct HaUpdateOutput {
+    /// True when nothing was run (no `execute`).
+    pub dry_run: bool,
     /// True when the update command completed.
     pub updated: bool,
+    /// Commands run (or that would run), in order.
+    pub plan: Vec<String>,
     /// Image tag the channel resolved to.
     pub image_tag: String,
     /// Combined stdout from the update step.
@@ -321,48 +329,76 @@ pub struct HaUpdateOutput {
 /// **Upgrade a Home Assistant deployment** to the head of a release channel. On
 /// `docker`, re-pulls the channel image tag and recreates the container. On
 /// `lxc`, pulls the new container image inside the CT and restarts the service.
+/// Dry-run unless `execute` is set.
 ///
 /// Distinct from `home-assistant.update`, which edits endpoint registry metadata
 /// (base_url/token/enabled) and never touches the deployment.
 #[orca_tool(domain = "home-assistant", verb = "upgrade", role = "admin")]
 async fn ha_upgrade(args: HaUpdateArgs, ctx: &ToolCtx) -> Result<HaUpdateOutput> {
     crate::authz::require_admin(ctx)?;
-    let tag = args.channel.image_tag();
-    let image = format!("ghcr.io/home-assistant/home-assistant:{tag}");
-    let output = match args.runtime {
+    upgrade(&args).await
+}
+
+fn upgrade_plan(args: &HaUpdateArgs) -> Result<Vec<Vec<String>>> {
+    let image = format!(
+        "ghcr.io/home-assistant/home-assistant:{}",
+        args.channel.image_tag()
+    );
+    let argv = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    Ok(match args.runtime {
         Runtime::Docker => {
-            run(Command::new("docker").arg("pull").arg(&image)).await?;
-            let mut up = Command::new("docker")
-                .arg("compose")
-                .arg("-f")
-                .arg(&args.compose_file);
+            let mut up = argv(&["docker", "compose", "-f", &args.compose_file]);
             // Recreating without the override would silently drop the extra mounts.
             let overlay = crate::mounts::override_path(&args.compose_file);
             if Path::new(&overlay).is_file() {
-                up = up.arg("-f").arg(overlay);
+                up.extend(argv(&["-f", &overlay]));
             }
-            run(up.arg("up").arg("-d")).await?
+            up.extend(argv(&["up", "-d"]));
+            vec![argv(&["docker", "pull", &image]), up]
         }
         Runtime::Lxc => {
             let vmid = args.vmid.context("`vmid` is required when runtime=lxc")?;
-            run(Command::new("pct")
-                .arg("exec")
-                .arg(vmid.to_string())
-                .arg("--")
-                .arg("bash")
-                .arg("-c")
-                .arg(format!(
+            vec![argv(&[
+                "pct",
+                "exec",
+                &vmid.to_string(),
+                "--",
+                "bash",
+                "-c",
+                &format!(
                     "docker pull {image} && cd /opt/homeassistant && \
                      docker compose -f compose.yml $([ -f {o} ] && echo -f {o}) up -d",
                     o = crate::mounts::OVERRIDE_FILE
-                )))
-            .await?
+                ),
+            ])]
         }
-    };
+    })
+}
+
+async fn upgrade(args: &HaUpdateArgs) -> Result<HaUpdateOutput> {
+    let steps = upgrade_plan(args)?;
+    let plan = steps.iter().map(|a| a.join(" ")).collect();
+    let image_tag = args.channel.image_tag().to_string();
+    if !args.execute {
+        return Ok(HaUpdateOutput {
+            dry_run: true,
+            updated: false,
+            plan,
+            image_tag,
+            log: String::new(),
+        });
+    }
+    let mut log = String::new();
+    for argv in &steps {
+        let out = run(Command::new(&argv[0]).args(&argv[1..])).await?;
+        log.push_str(&String::from_utf8_lossy(&out.stdout));
+    }
     Ok(HaUpdateOutput {
+        dry_run: false,
         updated: true,
-        image_tag: tag.to_string(),
-        log: String::from_utf8_lossy(&output.stdout).into_owned(),
+        plan,
+        image_tag,
+        log,
     })
 }
 
@@ -662,6 +698,16 @@ mod tests {
         }
     }
 
+    fn upgrade_args(runtime: Runtime, vmid: Option<u32>, execute: bool) -> HaUpdateArgs {
+        HaUpdateArgs {
+            runtime,
+            channel: Channel::Beta,
+            vmid,
+            compose_file: default_compose(),
+            execute,
+        }
+    }
+
     #[tokio::test]
     async fn install_and_upgrade_refuse_non_admin_even_on_dry_run() {
         use crate::authz::testing::{assert_refused, ctx};
@@ -670,16 +716,13 @@ mod tests {
                 .await
                 .unwrap_err();
             assert_refused(&err);
-            let args = HaUpdateArgs {
-                runtime: Runtime::Docker,
-                channel: Channel::Stable,
-                vmid: None,
-                compose_file: "compose.yml".into(),
-            };
-            assert_refused(&ha_upgrade(args, &c).await.unwrap_err());
+            let err = ha_upgrade(upgrade_args(Runtime::Docker, None, false), &c)
+                .await
+                .unwrap_err();
+            assert_refused(&err);
         }
-        let out = ha_install(
-            install_args(Runtime::Docker, &[], false),
+        let out = ha_upgrade(
+            upgrade_args(Runtime::Docker, None, false),
             &ctx(Some("admin")),
         )
         .await
@@ -765,6 +808,60 @@ mod tests {
             execute: false,
         };
         assert!(ha_backup(args, &ctx(Some("admin"))).await.unwrap().dry_run);
+    }
+
+    #[tokio::test]
+    async fn upgrade_defaults_to_dry_run_plan() {
+        let out = upgrade(&upgrade_args(Runtime::Docker, None, false))
+            .await
+            .unwrap();
+        assert!(out.dry_run && !out.updated);
+        assert_eq!(out.image_tag, "beta");
+        assert_eq!(
+            out.plan,
+            [
+                "docker pull ghcr.io/home-assistant/home-assistant:beta",
+                "docker compose -f compose.yml up -d"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn upgrade_lxc_plan_targets_the_ct() {
+        let out = upgrade(&upgrade_args(Runtime::Lxc, Some(105), false))
+            .await
+            .unwrap();
+        assert_eq!(out.plan.len(), 1);
+        assert!(out.plan[0].starts_with("pct exec 105 -- bash -c docker pull "));
+    }
+
+    #[tokio::test]
+    async fn upgrade_lxc_requires_vmid_even_on_dry_run() {
+        let err = upgrade(&upgrade_args(Runtime::Lxc, None, false))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("vmid"), "{err}");
+    }
+
+    #[test]
+    fn upgrade_keeps_the_mounts_overlay() {
+        let tmp = tempfile::tempdir().unwrap();
+        let compose = tmp.path().join("compose.yml");
+        std::fs::write(&compose, "services: {}").unwrap();
+        let mut a = upgrade_args(Runtime::Docker, None, false);
+        a.compose_file = compose.to_string_lossy().into_owned();
+        let without = upgrade_plan(&a).unwrap();
+        assert!(!without[1].iter().any(|x| x.ends_with("compose.mounts.yml")));
+        std::fs::write(tmp.path().join("compose.mounts.yml"), "services: {}").unwrap();
+        let with = upgrade_plan(&a).unwrap();
+        let overlay = tmp
+            .path()
+            .join("compose.mounts.yml")
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(&with[1][4..6], ["-f".to_string(), overlay]);
+        let lxc = upgrade_plan(&upgrade_args(Runtime::Lxc, Some(105), false)).unwrap();
+        assert!(lxc[0][6].contains("compose.mounts.yml"));
     }
 
     #[tokio::test]
