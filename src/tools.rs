@@ -23,7 +23,7 @@ use crate::{Client, Config, ServiceCall};
 // home-assistant.{list,detail,create,update,delete} — endpoint registry CRUD.
 // ═══════════════════════════════════════════════════════════════════════════
 
-#[endpoint_resource(plugin = "home-assistant", table = "homeassistant_endpoints")]
+#[endpoint_resource(plugin = "home-assistant")]
 pub struct HaEndpoint {
     pub name: String,
     pub base_url: String,
