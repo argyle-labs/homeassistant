@@ -34,7 +34,7 @@ pub(crate) mod testing {
     pub(crate) fn assert_refused(err: &plugin_toolkit::anyhow::Error) {
         let s = err.to_string();
         assert!(
-            s.contains("requires role 'admin'") || s.contains("admin cannot be verified"),
+            s.contains("permission denied (ref ") && !s.contains("admin"),
             "{err}"
         );
     }
