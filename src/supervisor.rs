@@ -319,8 +319,8 @@ fn update_body(raw: &Value, change: &MountChange, password: Option<String>) -> R
 
 fn redact(e: &impl std::fmt::Display, secret: Option<&str>) -> String {
     let text = format!("{e:#}");
-    match secret.filter(|p| !p.is_empty()) {
-        Some(p) => text.replace(p, "<redacted>"),
+    match secret {
+        Some(p) => plugin_toolkit::scrub::redact_values(&text, &[p]),
         None => text,
     }
 }
@@ -881,7 +881,7 @@ mod tests {
         assert!(r.applied);
         let err = r.reload_error.as_deref().unwrap();
         assert!(
-            err.contains("<redacted>") && !err.contains("n3w-pass"),
+            err.contains(plugin_toolkit::scrub::REDACTED) && !err.contains("n3w-pass"),
             "{err}"
         );
         assert_eq!(r.before.server, "10.0.0.12");

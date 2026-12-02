@@ -18,6 +18,7 @@ pub mod voice;
 pub fn link_anchor() {}
 
 use plugin_toolkit::http::{Client as HttpClient, HttpError};
+use plugin_toolkit::scrub::REDACTED;
 use plugin_toolkit::serde_json::{Map, Value};
 use plugin_toolkit::url;
 
@@ -31,7 +32,7 @@ impl ::std::fmt::Debug for Config {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         f.debug_struct("Config")
             .field("base_url", &origin(&self.base_url))
-            .field("token", &"<redacted>")
+            .field("token", &REDACTED)
             .finish()
     }
 }
