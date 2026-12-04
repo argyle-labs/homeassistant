@@ -3,9 +3,8 @@
 //! Pure tool-surface plugin built on the typed [`Plugin`] builder. The plugin is
 //! a `[[bin]]`, owns no runtime, and reaches orca only through the socket.
 //!
-//! The tool namespace is the hyphenated `home-assistant.` — it deliberately does
-//! NOT match the crate/plugin name `homeassistant`, so the prefix is passed
-//! explicitly to `.tools([...])`.
+//! Hand-written tools live under `home-assistant.`; the endpoint CRUD lives
+//! under `homeassistant.` because its provider must equal the daemon principal.
 //!
 //! `homeassistant::link_anchor()` force-links this plugin's own lib crate so its
 //! `#[orca_tool]` inventory survives linking — without a reference from this bin
@@ -17,6 +16,6 @@ fn main() -> plugin_toolkit::anyhow::Result<()> {
     homeassistant::link_anchor();
     Plugin::named("homeassistant")
         .version(env!("CARGO_PKG_VERSION"))
-        .tools(["home-assistant."])
+        .tools(["home-assistant.", "homeassistant."])
         .serve()
 }
