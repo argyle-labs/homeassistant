@@ -1,6 +1,6 @@
 //! Home Assistant tool surface.
 //!
-//! Endpoint registry: `home-assistant.{list, detail, create, update, delete}`
+//! Endpoint registry: `homeassistant.{list, detail, create, update, delete}`
 //! — generated wholesale by `#[endpoint_resource]`. Hand-written tools:
 //!   - `home-assistant.entities`   list entities (optionally domain-filtered)
 //!   - `home-assistant.entity`     single entity state
@@ -20,10 +20,10 @@ use plugin_toolkit::serde_json as sj;
 use crate::{Client, Config, ServiceCall};
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.{list,detail,create,update,delete} — endpoint registry CRUD.
+// homeassistant.{list,detail,create,update,delete} — endpoint registry CRUD.
 // ═══════════════════════════════════════════════════════════════════════════
 
-#[endpoint_resource(plugin = "home-assistant", table = "homeassistant_endpoints")]
+#[endpoint_resource(plugin = "homeassistant")]
 pub struct HaEndpoint {
     pub name: String,
     pub base_url: String,

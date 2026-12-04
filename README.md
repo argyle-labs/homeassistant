@@ -45,11 +45,11 @@ Register an endpoint, then read/drive Home Assistant through typed tools. Two fa
 
 | tool | what it does | key args |
 | --- | --- | --- |
-| `home-assistant.create` | register an HA endpoint | `name`, `base_url`, `token` (secret), `enabled` |
-| `home-assistant.list` | list registered endpoints | — |
-| `home-assistant.detail` | inspect one endpoint | `name` |
-| `home-assistant.update` | edit a registered endpoint | `name`, fields to change |
-| `home-assistant.delete` | remove an endpoint | `name` |
+| `homeassistant.create` | register an HA endpoint | `name`, `base_url`, `token` (secret), `enabled` |
+| `homeassistant.list` | list registered endpoints | — |
+| `homeassistant.detail` | inspect one endpoint | `name` |
+| `homeassistant.update` | edit a registered endpoint | `name`, fields to change |
+| `homeassistant.delete` | remove an endpoint | `name` |
 | `home-assistant.entities` | list entities, optionally domain-filtered | optional `domain` |
 | `home-assistant.entity` | single entity's current state | `entity_id` |
 | `home-assistant.automations` | list configured automations | — |
