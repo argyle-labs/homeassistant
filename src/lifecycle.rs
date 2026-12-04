@@ -40,7 +40,7 @@ pub enum Runtime {
     Lxc,
 }
 
-/// Release channel for `home-assistant.update`. Maps to a container image tag.
+/// Release channel for `homeassistant.update`. Maps to a container image tag.
 #[derive(
     Clone,
     Copy,
@@ -97,7 +97,7 @@ async fn run(cmd: Command) -> Result<Output> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.install — provision a Docker or LXC deployment
+// homeassistant.install — provision a Docker or LXC deployment
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(
@@ -225,7 +225,7 @@ fn install_plan(args: &HaInstallArgs) -> Result<(Vec<crate::mounts::BindMount>, 
 /// **Provision a Home Assistant deployment.** On `docker`, brings up the
 /// Compose stack (host networking + persistent `/config`). On `lxc`, runs the
 /// Proxmox `provision.sh` bootstrap (create CT, install, start).
-#[orca_tool(domain = "home-assistant", verb = "install", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "install", role = "admin")]
 async fn ha_install(args: HaInstallArgs, ctx: &ToolCtx) -> Result<HaInstallOutput> {
     crate::authz::require_admin(ctx)?;
     install(&args).await
@@ -266,7 +266,7 @@ async fn install(args: &HaInstallArgs) -> Result<HaInstallOutput> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.update — channel-aware image/version bump
+// homeassistant.update — channel-aware image/version bump
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(
@@ -331,9 +331,9 @@ pub struct HaUpdateOutput {
 /// `lxc`, pulls the new container image inside the CT and restarts the service.
 /// Executes unless `dry_run` is set.
 ///
-/// Distinct from `home-assistant.update`, which edits endpoint registry metadata
+/// Distinct from `homeassistant.update`, which edits endpoint registry metadata
 /// (base_url/token/enabled) and never touches the deployment.
-#[orca_tool(domain = "home-assistant", verb = "upgrade", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "upgrade", role = "admin")]
 async fn ha_upgrade(args: HaUpdateArgs, ctx: &ToolCtx) -> Result<HaUpdateOutput> {
     crate::authz::require_admin(ctx)?;
     upgrade(&args).await
@@ -403,7 +403,7 @@ async fn upgrade(args: &HaUpdateArgs) -> Result<HaUpdateOutput> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.backup — tar the /config volume to a destination
+// homeassistant.backup — tar the /config volume to a destination
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Suffix of the checksum sidecar written next to every archive.
@@ -455,7 +455,7 @@ pub struct HaBackupOutput {
 /// destination directory, plus a `.sha256` sidecar that `restore` verifies.
 /// The regenerable `home-assistant.log`, `deps/`, and `tts/` trees are
 /// excluded. Executes unless `dry_run` is set.
-#[orca_tool(domain = "home-assistant", verb = "backup", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "backup", role = "admin")]
 async fn ha_backup(args: HaBackupArgs, ctx: &ToolCtx) -> Result<HaBackupOutput> {
     crate::authz::require_admin(ctx)?;
     backup_config(&args).await
@@ -588,7 +588,7 @@ fn verify_archive(archive: &str) -> Result<(String, PrivateCopy)> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.restore — restore the /config volume from a tarball
+// homeassistant.restore — restore the /config volume from a tarball
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(
@@ -634,10 +634,10 @@ pub struct HaRestoreOutput {
 }
 
 /// **Restore the Home Assistant `/config` volume** from a `.tar.gz` produced by
-/// `home-assistant.backup`. The archive is checksum-verified against its
+/// `homeassistant.backup`. The archive is checksum-verified against its
 /// `.sha256` sidecar first, on dry runs too. The service should be stopped
 /// before an executed restore; this tool only extracts over the config dir.
-#[orca_tool(domain = "home-assistant", verb = "restore", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "restore", role = "admin")]
 async fn ha_restore(args: HaRestoreArgs, ctx: &ToolCtx) -> Result<HaRestoreOutput> {
     crate::authz::require_admin(ctx)?;
     restore_config(args).await

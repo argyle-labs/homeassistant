@@ -127,7 +127,7 @@ fn volume(m: &BindMount) -> String {
 /// Compose override adding `mounts` to the `homeassistant` service. Compose
 /// appends override `volumes` to the base list rather than replacing it.
 pub fn render_override(mounts: &[BindMount]) -> String {
-    let mut out = String::from("# Managed by home-assistant.install; extra bind mounts.\nservices:\n  homeassistant:\n    volumes:\n");
+    let mut out = String::from("# Managed by homeassistant.install; extra bind mounts.\nservices:\n  homeassistant:\n    volumes:\n");
     for m in mounts {
         out.push_str(&format!("      - '{}'\n", volume(m)));
     }
@@ -258,7 +258,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             render_override(&m),
-            "# Managed by home-assistant.install; extra bind mounts.\nservices:\n  homeassistant:\n    volumes:\n      - '/mnt/media:/media:ro'\n      - '/srv/b:/backup'\n"
+            "# Managed by homeassistant.install; extra bind mounts.\nservices:\n  homeassistant:\n    volumes:\n      - '/mnt/media:/media:ro'\n      - '/srv/b:/backup'\n"
         );
     }
 

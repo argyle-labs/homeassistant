@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backs up Home Assistant /config. Regenerable deps/, tts/, and the log are
-# excluded. Mirrors the orca `home-assistant.backup` tool for shell-bootstrap
+# excluded. Mirrors the orca `homeassistant.backup` tool for shell-bootstrap
 # use.
 #
 # Invocation (installed as /usr/local/bin/backup by install.sh):

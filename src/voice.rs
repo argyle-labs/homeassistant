@@ -2,7 +2,7 @@
 //! surfaces will mishear, confuse, or act on dangerously.
 //!
 //! Pure over the `/api/states` payload, so it reads nothing beyond what
-//! `home-assistant.entities` already returns and never calls a service.
+//! `homeassistant.entities` already returns and never calls a service.
 #![allow(clippy::disallowed_types)]
 
 use std::collections::BTreeMap;
@@ -218,7 +218,7 @@ pub fn audit(states: &Value) -> VoiceAudit {
 /// **Audit entity names for voice control.** Read-only: lists controllable
 /// entities whose names are missing, ambiguous, duplicated, carry id slugs, or
 /// mark power-critical switches that should not be exposed to voice.
-#[endpoint_tool(domain = "home-assistant", verb = "voice-audit")]
+#[endpoint_tool(domain = "homeassistant", verb = "voice-audit")]
 async fn ha_voice_audit(client: Client) -> Result<VoiceAudit> {
     Ok(audit(&client.entity_list(None).await?))
 }

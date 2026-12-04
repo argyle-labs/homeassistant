@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restores Home Assistant /config from a backup created by backup.
 # Installed as /usr/local/bin/restore by install.sh. Mirrors the orca
-# `home-assistant.restore --from <tarball>` tool for shell-bootstrap use.
+# `homeassistant.restore --from <tarball>` tool for shell-bootstrap use.
 #
 # Usage:
 #   restore                        # list backups, restore latest
