@@ -2,7 +2,7 @@
 # Registers this Home Assistant instance with orca after install.
 # Run once after install.sh. Creates a long-lived access token in Home
 # Assistant (Profile -> Security -> Long-lived access tokens) and registers the
-# endpoint with orca so the `home-assistant.*` tools can reach it.
+# endpoint with orca so the `homeassistant.*` tools can reach it.
 #
 # Usage: configure.sh --orca-host <host>.local --name <endpoint-name> --token <ha-token>
 set -euo pipefail
@@ -34,16 +34,16 @@ echo "[configure] Registering endpoint '${NAME}' (${BASE_URL}) with orca..."
 
 # Prefer the orca CLI when present; fall back to the REST tool dispatch endpoint.
 if command -v orca > /dev/null 2>&1; then
-    orca tool home-assistant.create \
+    orca tool homeassistant.create \
         --name "$NAME" \
         --base-url "$BASE_URL" \
         --token "$TOKEN" \
         --enabled true
 else
     : "${ORCA_HOST:?--orca-host is required when the orca CLI is not installed}"
-    curl -fsSL -X POST "http://${ORCA_HOST}:12000/api/tools/home-assistant.create" \
+    curl -fsSL -X POST "http://${ORCA_HOST}:12000/api/tools/homeassistant.create" \
         -H 'content-type: application/json' \
         -d "{\"name\":\"${NAME}\",\"base_url\":\"${BASE_URL}\",\"token\":\"${TOKEN}\",\"enabled\":true}"
 fi
 
-echo "[configure] Done. Try: orca tool home-assistant.entities --endpoint ${NAME}"
+echo "[configure] Done. Try: orca tool homeassistant.entities --endpoint ${NAME}"

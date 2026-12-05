@@ -1,12 +1,12 @@
 //! Home Assistant tool surface.
 //!
-//! Endpoint registry: `home-assistant.{list, detail, create, update, delete}`
+//! Endpoint registry: `homeassistant.{list, detail, create, update, delete}`
 //! — generated wholesale by `#[endpoint_resource]`. Hand-written tools:
-//!   - `home-assistant.entities`   list entities (optionally domain-filtered)
-//!   - `home-assistant.entity`     single entity state
-//!   - `home-assistant.automations`
-//!   - `home-assistant.service`    invoke an HA service
-//!   - `home-assistant.voice-audit` (in [`crate::voice`]) read-only naming audit
+//!   - `homeassistant.entities`   list entities (optionally domain-filtered)
+//!   - `homeassistant.entity`     single entity state
+//!   - `homeassistant.automations`
+//!   - `homeassistant.service`    invoke an HA service
+//!   - `homeassistant.voice-audit` (in [`crate::voice`]) read-only naming audit
 //!
 //! The endpoint tools use `#[endpoint_tool]`: the client-resolve + args-struct
 //! + `#[orca_tool]` scaffolding is generated, so each tool is just its call.
@@ -20,10 +20,10 @@ use plugin_toolkit::serde_json as sj;
 use crate::{Client, Config, ServiceCall};
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.{list,detail,create,update,delete} — endpoint registry CRUD.
+// homeassistant.{list,detail,create,update,delete} — endpoint registry CRUD.
 // ═══════════════════════════════════════════════════════════════════════════
 
-#[endpoint_resource(plugin = "home-assistant", table = "homeassistant_endpoints")]
+#[endpoint_resource(plugin = "homeassistant")]
 pub struct HaEndpoint {
     pub name: String,
     pub base_url: String,
@@ -45,10 +45,10 @@ pub(crate) fn make_client(name: &str) -> Result<Client> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.entities — list entities (optionally domain-filtered)
+// homeassistant.entities — list entities (optionally domain-filtered)
 // ═══════════════════════════════════════════════════════════════════════════
 
-#[endpoint_tool(domain = "home-assistant", verb = "entities")]
+#[endpoint_tool(domain = "homeassistant", verb = "entities")]
 /// List entities, optionally filtered to one HA domain.
 async fn ha_entities(
     client: Client,
@@ -60,10 +60,10 @@ async fn ha_entities(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.entity — single entity state
+// homeassistant.entity — single entity state
 // ═══════════════════════════════════════════════════════════════════════════
 
-#[endpoint_tool(domain = "home-assistant", verb = "entity")]
+#[endpoint_tool(domain = "homeassistant", verb = "entity")]
 /// Fetch a single entity's current state.
 async fn ha_entity(
     client: Client,
@@ -75,21 +75,21 @@ async fn ha_entity(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.automations — list automations
+// homeassistant.automations — list automations
 // ═══════════════════════════════════════════════════════════════════════════
 
-#[endpoint_tool(domain = "home-assistant", verb = "automations")]
+#[endpoint_tool(domain = "homeassistant", verb = "automations")]
 /// List configured automations.
 async fn ha_automations(client: Client) -> Result<JsonAny> {
     Ok(client.automation_list().await?.into())
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// home-assistant.service — invoke an HA service
+// homeassistant.service — invoke an HA service
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// [MUTATES STATE] Invoke a Home Assistant service.
-#[endpoint_tool(domain = "home-assistant", verb = "service", role = "admin")]
+#[endpoint_tool(domain = "homeassistant", verb = "service", role = "admin")]
 async fn ha_service(
     client: Client,
     /// HA service domain (light, switch, automation, …).
@@ -120,7 +120,7 @@ pub struct HaBackupsArgs {
 }
 
 /// List Home Assistant's native backups with each copy's agent, size, and protection.
-#[orca_tool(domain = "home-assistant", verb = "backups", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "backups", role = "admin")]
 async fn ha_backups(args: HaBackupsArgs, ctx: &ToolCtx) -> Result<crate::backups::HaBackupList> {
     crate::authz::require_admin(ctx)?;
     make_client(&args.endpoint)?
@@ -147,7 +147,7 @@ fn default_max_age_hours() -> i64 {
 /// Integrity is not verified: Home Assistant exposes no backup checksum.
 /// Returns agent ids (operational mount names, scrubbed) but no backup names
 /// or error text, so read-role callers see no free-form upstream content.
-#[orca_tool(domain = "home-assistant", verb = "backup-check")]
+#[orca_tool(domain = "homeassistant", verb = "backup-check")]
 async fn ha_backup_check(
     args: HaBackupCheckArgs,
     _ctx: &ToolCtx,
@@ -166,7 +166,7 @@ pub struct HaEndpointArgs {
 }
 
 /// List Home Assistant backup agents and locations, the last automatic backup result, and failed uploads.
-#[orca_tool(domain = "home-assistant", verb = "backup-status", role = "read")]
+#[orca_tool(domain = "homeassistant", verb = "backup-status", role = "read")]
 async fn ha_backup_status(
     args: HaEndpointArgs,
     _ctx: &ToolCtx,
@@ -177,7 +177,7 @@ async fn ha_backup_status(
 }
 
 /// List Supervisor network storage mounts with usage, state, and failure issues. Never returns passwords.
-#[orca_tool(domain = "home-assistant", verb = "mount-list", role = "read")]
+#[orca_tool(domain = "homeassistant", verb = "mount-list", role = "read")]
 async fn ha_mount_list(
     args: HaEndpointArgs,
     _ctx: &ToolCtx,
@@ -186,7 +186,7 @@ async fn ha_mount_list(
 }
 
 /// List open Home Assistant repair issues.
-#[orca_tool(domain = "home-assistant", verb = "repairs-list", role = "read")]
+#[orca_tool(domain = "homeassistant", verb = "repairs-list", role = "read")]
 async fn ha_repairs_list(
     args: HaEndpointArgs,
     _ctx: &ToolCtx,
@@ -226,7 +226,7 @@ pub struct HaMountRepairArgs {
 
 /// [SENSITIVE] [MUTATES STATE] Reload a Supervisor mount, optionally updating server, share, or credentials first.
 /// Returns the plan only unless `execute` is set.
-#[orca_tool(domain = "home-assistant", verb = "mount-repair", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "mount-repair", role = "admin")]
 async fn ha_mount_repair(
     args: HaMountRepairArgs,
     ctx: &ToolCtx,
@@ -258,7 +258,7 @@ pub struct HaMountHealArgs {
 
 /// [SENSITIVE] [MUTATES STATE] Reload every Supervisor mount that is failed or not active; healthy mounts are left alone.
 /// Returns the plan only unless `execute` is set.
-#[orca_tool(domain = "home-assistant", verb = "mount-heal", role = "admin")]
+#[orca_tool(domain = "homeassistant", verb = "mount-heal", role = "admin")]
 async fn ha_mount_heal(
     args: HaMountHealArgs,
     ctx: &ToolCtx,

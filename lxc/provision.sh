@@ -152,7 +152,7 @@ sudo pct exec "$VMID" -- bash -c \
 
 if [[ -n "$OVERRIDE" ]]; then
     echo "[provision] Applying ${#MOUNTS[@]} extra mount(s) to the HA container..."
-    printf '# Managed by home-assistant.install; extra bind mounts.\nservices:\n  homeassistant:\n    volumes:\n%s' "$OVERRIDE" \
+    printf '# Managed by homeassistant.install; extra bind mounts.\nservices:\n  homeassistant:\n    volumes:\n%s' "$OVERRIDE" \
         | sudo pct exec "$VMID" -- tee /opt/homeassistant/compose.mounts.yml > /dev/null
     sudo pct exec "$VMID" -- bash -c \
         "cd /opt/homeassistant && docker compose -f compose.yml -f compose.mounts.yml up -d"

@@ -37,12 +37,12 @@ docker compose pull && docker compose up -d
 ```
 
 Home Assistant publishes `stable`, `beta`, and `dev` tags on
-`ghcr.io/home-assistant/home-assistant`. With orca, `home-assistant.update`
+`ghcr.io/home-assistant/home-assistant`. With orca, `homeassistant.update`
 (`--channel stable|beta|dev`) does this for Docker or LXC.
 
 ## Extra mounts
 
-`home-assistant.install --mount HOST:CONTAINER[:ro|:rw]` (repeatable) binds
+`homeassistant.install --mount HOST:CONTAINER[:ro|:rw]` (repeatable) binds
 host paths such as a media share or a backup target into the container.
 Host paths must sit under `/mnt/`, `/media/`, `/srv/` or `/data/`; paths may
 only use `A-Z a-z 0-9 . _ / -`. `/config`, `/etc/localtime`, and `/run/dbus` are
@@ -51,7 +51,7 @@ validates the mounts and returns the planned steps. `install` and
 `upgrade` require the `admin` role, for dry runs too.
 
 - **Docker:** mounts are written to `compose.mounts.yml` beside `compose.yml`
-  and passed as a second `-f`. `home-assistant.upgrade` includes that override
+  and passed as a second `-f`. `homeassistant.upgrade` includes that override
   whenever it exists, so upgrades keep the mounts.
 - **LXC:** `provision.sh --mount` adds `mp1`, `mp2`, … to the CT (`mp0` is
   `/config`). Each host path appears at the same container path inside both the
@@ -77,7 +77,7 @@ by extracting the archive back over `/config` (with the container stopped) and
 starting it again; run `sha256sum -c "$f.sha256"` first and do not restore an
 archive that fails it.
 
-With orca, `home-assistant.backup` / `home-assistant.restore` perform exactly
+With orca, `homeassistant.backup` / `homeassistant.restore` perform exactly
 this. Both execute by default (`--dry-run` previews), and both require the
 `admin` role, for dry runs too. `backup` writes a
 `<archive>.sha256` sidecar and re-verifies it; `restore` verifies the archive
@@ -91,14 +91,14 @@ also available for in-app snapshots.
 
 ## Configuring an orca endpoint
 
-To drive a running instance through orca's `home-assistant.*` tools, register it
+To drive a running instance through orca's `homeassistant.*` tools, register it
 with a long-lived access token (HA profile → Security → Long-lived access
 tokens):
 
 ```sh
-orca home-assistant.create --name home --base-url http://<host>:8123 --token <token>
-orca home-assistant.entities --domain light
-orca home-assistant.service --service-domain light --service-name turn_on --entity-id light.example
+orca homeassistant.create --name home --base-url http://<host>:8123 --token <token>
+orca homeassistant.entities --domain light
+orca homeassistant.service --service-domain light --service-name turn_on --entity-id light.example
 ```
 
 The token is stored as a secret. See the [README](../README.md) for the full
@@ -106,7 +106,7 @@ tool list.
 
 ## Voice naming audit
 
-`home-assistant.voice-audit` reads `/api/states` and reports controllable
+`homeassistant.voice-audit` reads `/api/states` and reports controllable
 entities (lights, switches, locks, media players, scenes, …) whose names voice
 assistants handle badly. It is read-only and calls no service.
 

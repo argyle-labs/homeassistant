@@ -20,7 +20,7 @@ name = "homeassistant"
 path = "src/main.rs"
 
 # Home Assistant plugin. Pure HTTP/REST client + orca-managed endpoint registry
-# (`home-assistant.{list,detail,create,update,delete}` CRUD) plus the
+# (`homeassistant.{list,detail,create,update,delete}` CRUD) plus the
 # entity/service tool surface and the install/update/backup/restore lifecycle.
 # There is no upstream OpenAPI spec to codegen against — Home Assistant's REST
 # API is small and hand-modeled here — so this crate has no build.rs / specs/.

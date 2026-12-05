@@ -115,7 +115,7 @@ into one of these.
 - MA registers as an HA integration → each MA player becomes an HA `media_player`.
 - HA automations/scenes/voice (Assist) drive playback: "play X in the kitchen",
   presence-based audio, alarms, TTS ducking.
-- The orca **homeassistant** plugin already exposes `home-assistant.*` (entities,
+- The orca **homeassistant** plugin already exposes `homeassistant.*` (entities,
   call-service, automations) — that's the lever to script playback from orca.
 
 ### Video: same model
@@ -157,7 +157,7 @@ So orca's `media.*` surface spans both: `mediaType=audio` dispatches to MA,
 - **Video via existing plugins** — the Plex/Jellyfin plugins expose sources +
   drive playback to clients; no new engine.
 - **homeassistant plugin** is the common exposure/control layer: every player
-  (audio and video) is an HA `media_player`; orca drives them via `home-assistant.*`
+  (audio and video) is an HA `media_player`; orca drives them via `homeassistant.*`
   call-service. MA↔HA and Plex/JF↔HA are integration configs the plugins set.
 - Reuse the media-notify work: Navidrome is already the unified music library
   ([scan dispatcher](../../sabnzbd/docs/scan-dispatcher.md), [[media-scan-on-import-dispatcher]])
