@@ -215,10 +215,12 @@ pub fn audit(states: &Value) -> VoiceAudit {
     }
 }
 
-/// **Audit entity names for voice control.** Read-only: lists controllable
-/// entities whose names are missing, ambiguous, duplicated, carry id slugs, or
-/// mark power-critical switches that should not be exposed to voice.
-#[endpoint_tool(domain = "homeassistant", verb = "voice-audit")]
+#[endpoint_tool(
+    id = "01a267f0-b400-762a-9503-8713fa201230",
+    description = "**Audit entity names for voice control.** Read-only: lists controllable entities whose names are missing, ambiguous, duplicated, carry id slugs, or mark power-critical switches that should not be exposed to voice.",
+    domain = "homeassistant",
+    verb = "voice-audit"
+)]
 async fn ha_voice_audit(client: Client) -> Result<VoiceAudit> {
     Ok(audit(&client.entity_list(None).await?))
 }
