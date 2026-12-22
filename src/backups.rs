@@ -115,7 +115,7 @@ impl Client {
 
     async fn ws_requests_within(&self, msgs: &[Value], budget: Duration) -> Result<Vec<Value>> {
         let deadline = Instant::now() + budget;
-        let ws = WsClient::connect(WsOpen {
+        let ws = WsClient::connect(&WsOpen {
             url: ws_url(&self.cfg.base_url),
             headers: Vec::new(),
             insecure: false,
