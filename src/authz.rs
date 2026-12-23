@@ -18,7 +18,9 @@ pub(crate) mod testing {
 
     /// A tool context whose caller has `role`, or no caller at all.
     pub(crate) fn ctx(role: Option<&str>) -> ToolCtx {
-        let base = plugin_toolkit::tool_manifest::minimal_ctx();
+        let base = plugin_toolkit::tool_manifest::minimal_ctx(
+            plugin_toolkit::contract::config::OrcaEnv::default(),
+        );
         match role {
             Some(r) => base.with_auth(CallerIdentity {
                 user_id: "u-test".into(),
