@@ -4,18 +4,18 @@
 //! deploy lifecycle of a Home Assistant instance — provision, version bump, and
 //! config backup/restore — driving the host's container runtime (`pct` for
 //! Proxmox LXC, `docker` for Compose) and `tar` for the `/config` volume through
-//! `tokio::process::Command`. There is no parallel shell glue: the bootstrap
+//! `plugin_toolkit::process::Command`. There is no parallel shell glue: the bootstrap
 //! scripts in `scripts/` + `lxc/` are the curl-bootstrap payload these tools
 //! orchestrate, and every capability is reachable as an orca tool.
 //!
 //! Imports flow through `plugin_toolkit::prelude::*` only — the toolkit is the
-//! single gateway. Process exec uses the toolkit's re-exported `tokio`.
-#![allow(clippy::disallowed_types)]
+//! single gateway.
 
 use std::path::Path;
 
+use plugin_toolkit::lifecycle::{run, stdout_string, timestamp};
 use plugin_toolkit::prelude::*;
-use plugin_toolkit::process::{Command, Output};
+use plugin_toolkit::process::Command;
 
 /// Where a Home Assistant instance is deployed — selects which runtime the
 /// lifecycle tools drive.
@@ -74,26 +74,6 @@ impl Channel {
             Channel::Dev => "dev",
         }
     }
-}
-
-/// Run a command, capturing output, and map a non-zero exit to an error that
-/// carries stderr — the lifecycle tools surface the runtime's own message
-/// rather than a bare exit code.
-async fn run(cmd: Command) -> Result<Output> {
-    let output = cmd
-        .output()
-        .await
-        .with_context(|| "failed to spawn command".to_string())?;
-    if !output.status.success {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let code = output
-            .status
-            .code
-            .map(|c| c.to_string())
-            .unwrap_or_else(|| "signal".to_string());
-        bail!("command failed (exit {}): {}", code, stderr.trim());
-    }
-    Ok(output)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -254,7 +234,7 @@ async fn install(args: &HaInstallArgs) -> Result<HaInstallOutput> {
                 .with_context(|| format!("failed to write '{path}'"))?,
             Step::Run(cmd) => {
                 let out = run(Command::new(&cmd[0]).args(&cmd[1..])).await?;
-                log.push_str(&String::from_utf8_lossy(&out.stdout));
+                log.push_str(&stdout_string(&out));
             }
         }
     }
@@ -393,7 +373,7 @@ async fn upgrade(args: &HaUpdateArgs) -> Result<HaUpdateOutput> {
     let mut log = String::new();
     for argv in &steps {
         let out = run(Command::new(&argv[0]).args(&argv[1..])).await?;
-        log.push_str(&String::from_utf8_lossy(&out.stdout));
+        log.push_str(&stdout_string(&out));
     }
     Ok(HaUpdateOutput {
         dry_run: false,
@@ -475,7 +455,7 @@ async fn backup_config(args: &HaBackupArgs) -> Result<HaBackupOutput> {
     let archive = format!(
         "{}/homeassistant-config-{}.tar.gz",
         args.destination.trim_end_matches('/'),
-        now_stamp()
+        timestamp()
     );
     let checksum_path = format!("{archive}{CHECKSUM_SUFFIX}");
     if args.dry_run {
@@ -676,12 +656,6 @@ async fn restore_config(args: HaRestoreArgs) -> Result<HaRestoreOutput> {
         verified_sha256,
         config_path: args.config_path,
     })
-}
-
-/// UTC timestamp `YYYYMMDD-HHMMSS` for archive names. Wall-clock time is reached
-/// through the toolkit's `time` seam so the plugin carries no direct chrono dep.
-fn now_stamp() -> String {
-    plugin_toolkit::time::now().compact()
 }
 
 #[cfg(test)]
