@@ -345,6 +345,7 @@ fn parse_backup(instance: &str, b: &Value) -> Option<HaBackup> {
         )),
         system: String::new(),
         writer: None,
+        payload_digest: None,
     };
     Some(HaBackup {
         backup_id,
