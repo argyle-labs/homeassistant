@@ -14,7 +14,6 @@ use plugin_toolkit::plugin::Plugin;
 fn main() -> plugin_toolkit::anyhow::Result<()> {
     homeassistant::link_anchor();
     Plugin::named("homeassistant")
-        .version(env!("CARGO_PKG_VERSION"))
         .tools(["homeassistant."])
         .serve()
 }
