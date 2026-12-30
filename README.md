@@ -4,13 +4,13 @@
 
 # homeassistant
 
-Adapts [Home Assistant](https://www.home-assistant.io/) — the open-source home-automation platform — into [orca](https://github.com/argyle-labs/orca) as a tool-surface plugin: register HA endpoints, read entities / automations, invoke services, and drive the full deploy lifecycle (install / update / backup / restore) on Docker or Proxmox LXC.
+Adapts [Home Assistant](https://www.home-assistant.io/) — the open-source home-automation platform — into [orca](https://github.com/argyle-labs/orca) through core seams.
 
-A first-party orca plugin (service adapter). It talks to Home Assistant over its REST API and manages the deployment through the host's container runtime — there is no `ServiceBackend` / `service.*` surface here; every capability is a dedicated `homeassistant.*` tool.
+A first-party orca plugin. It talks to Home Assistant over its REST and WebSocket APIs and registers no `homeassistant.*` operations of its own.
 
 Everything works **two ways**:
 
-- **With orca** — call the `homeassistant.*` tools and orca runs the right thing on the host.
+- **With orca** — orca reaches Home Assistant through the `service` seam.
 - **Without orca (standalone)** — run Home Assistant straight from the shipped [`compose.yml`](compose.yml).
 
 ---
@@ -33,48 +33,42 @@ See [`examples/`](examples/) for `docker-compose.basic.yml`, `docker-compose.blu
 
 ### Backup & restore
 
-Back up the `/config` volume — that is the whole service state (stop the container first for a clean copy). Restore by putting it back and starting the container. With orca, `homeassistant.backup` / `homeassistant.restore` do exactly this (excluding regenerable `deps/`, `tts/`, and `home-assistant.log`). See [`docs/home-assistant.md`](docs/home-assistant.md) for operator notes.
+Back up the `/config` volume — that is the whole service state (stop the container first for a clean copy). Restore by putting it back and starting the container. With orca, `service.backup` / `service.restore` snapshot `/config` through the generic backup. See [`docs/home-assistant.md`](docs/home-assistant.md) for operator notes.
 
 ---
 
 ## With orca
 
-Register an endpoint, then read/drive Home Assistant through typed tools. Two families:
+Register an endpoint through the generated endpoint registry (`#[endpoint_resource]`: `name`, `base_url`, `token` stored as a secret, `enabled`). orca then reaches Home Assistant only through core seams:
 
-### API + endpoint registry — `src/tools.rs`
+| Seam | What homeassistant provides |
+| --- | --- |
+| `service` | `status`: healthy when `GET /api/config` reports a version. `backup` / `restore`: the generic backup of `/config`, the only persistent state. |
 
-| tool | what it does | key args |
+### Capabilities awaiting a core seam
+
+These stay plain Rust functions with no operation registered:
+
+| Capability | Where | Seam it needs |
 | --- | --- | --- |
-| `homeassistant.create` | register an HA endpoint | `name`, `base_url`, `token` (secret), `enabled` |
-| `homeassistant.list` | list registered endpoints | — |
-| `homeassistant.detail` | inspect one endpoint | `name` |
-| `homeassistant.update` | edit a registered endpoint | `name`, fields to change |
-| `homeassistant.delete` | remove an endpoint | `name` |
-| `homeassistant.entities` | list entities, optionally domain-filtered | optional `domain` |
-| `homeassistant.entity` | single entity's current state | `entity_id` |
-| `homeassistant.automations` | list configured automations | — |
-| `homeassistant.service` | **[mutates]** invoke an HA service (admin) | `service_domain`, `service_name`, optional `entity_id`, `service_data` |
-
-The `list` / `detail` / `create` / `update` / `delete` CRUD is generated wholesale by `#[endpoint_resource]`; `token` is stored as a secret. `entities` / `entity` / `automations` / `service` are hand-written endpoint tools that resolve the registered endpoint's client and call the HA REST API.
-
-### Deploy lifecycle — `src/lifecycle.rs`
-
-| tool | what it does | key args |
-| --- | --- | --- |
-| `homeassistant.install` | provision a deployment | `runtime` (`docker`\|`lxc`), `config_path`, `vmid` (lxc), `bootstrap_path` |
-| `homeassistant.update` | bump to a release channel's image | `runtime`, `channel` (`stable`\|`beta`\|`dev`), `vmid`, `compose_file` |
-| `homeassistant.backup` | tar the `/config` volume to a `.tar.gz` | `config_path`, `destination` |
-| `homeassistant.restore` | restore `/config` from a tarball | `from`, `config_path` |
-
-`install` / `update` drive the host runtime directly — `docker compose` for Docker, `pct` for Proxmox LXC — using the repo's `compose.yml` / `lxc/provision.sh` as the bootstrap payload. `backup` / `restore` tar the `/config` volume, excluding the regenerable `deps/`, `tts/`, and `home-assistant.log`.
+| Entities, entity state, automations | `Client` in `src/lib.rs` | `home` (Entity and Automation verbs) |
+| Service calls | `Client::service_call` | `home` typed facet commands |
+| Areas and devices | not yet read | `home` (Area and Device verbs) |
+| Native backup list and status | `src/backups.rs` | `backup` snapshot and job listing (`BackupKindPlugin` captures into a local payload dir; it cannot list upstream snapshots) |
+| Backup freshness check | `src/backups.rs` | `health` Probe |
+| Supervisor mount list, repair, heal | `src/supervisor.rs` | `storage` mount listing and update for a remote provider |
+| Repair issues | `src/supervisor.rs` | `health` upstream findings |
+| Voice-naming audit | `src/voice.rs` | `health` Probe over `home` entities |
+| Install and upgrade | `src/lifecycle.rs` | `workload` Deploy and Upgrade (`service.workload_spec` cannot express host networking or the LXC bootstrap) |
 
 ---
 
 ## Layout
 
 - `src/lib.rs` — the HA REST client (`Config`, `Client`, `ServiceCall`) and error type.
-- `src/tools.rs` — the `#[endpoint_resource]` registry CRUD plus the `entities` / `entity` / `automations` / `service` endpoint tools.
-- `src/lifecycle.rs` — the `homeassistant.{install,update,backup,restore}` deploy-lifecycle tools.
+- `src/endpoint.rs` — the `#[endpoint_resource]` registry and client resolution.
+- `src/service.rs` — the `service` seam.
+- `src/lifecycle.rs` — install, upgrade, and `/config` backup/restore functions.
 - `src/main.rs` — plugin entrypoint.
 - `compose.yml` — standalone Docker deployment.
 - `examples/` — Compose variants (basic / bluetooth / zigbee).

@@ -1,21 +1,19 @@
-//! Home Assistant REST client + `#[orca_tool]` surface.
+//! Home Assistant plugin: a REST client behind the `service` seam.
+//!
+//! Registers no operations of its own. Entities, automations, service calls,
+//! native backups, Supervisor mounts, repairs, the voice-naming audit and the
+//! deployment lifecycle are plain Rust functions awaiting their core seams.
 // serde_json::Value is intentional: HA entity state attributes are
 // free-form by design — each integration defines its own attribute schema.
 #![allow(clippy::disallowed_types)]
 
-pub(crate) mod authz;
 pub mod backups;
+pub mod endpoint;
 pub mod lifecycle;
 pub mod mounts;
+pub mod service;
 pub mod supervisor;
-pub mod tools;
 pub mod voice;
-
-/// Zero-cost link anchor. The `[[bin]]` entrypoint calls this from `main` so the
-/// linker retains this rlib and, with it, every `#[orca_tool]` inventory item in
-/// [`tools`] and [`lifecycle`]. Without a reference from the bin, the whole rlib
-/// (and its tool surface) is dropped at link time. See `src/main.rs`.
-pub fn link_anchor() {}
 
 use plugin_toolkit::http::{Client as HttpClient, HttpError};
 use plugin_toolkit::scrub::REDACTED;
@@ -192,6 +190,19 @@ impl Client {
         Ok(resp
             .json::<Value>()
             .unwrap_or_else(|_| Value::String(resp.text())))
+    }
+
+    pub async fn version(&self) -> Result<Option<String>, HaError> {
+        let resp = self
+            .http
+            .get(self.url("/api/config"))
+            .bearer(&self.cfg.token)
+            .send()
+            .await?;
+        Ok(resp
+            .json::<Value>()
+            .ok()
+            .and_then(|v| v.get("version").and_then(Value::as_str).map(str::to_owned)))
     }
 
     /// List automations (entity_list filtered to domain=automation).

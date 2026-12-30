@@ -1,16 +1,13 @@
 //! Voice-naming audit: flags entity names that Assist / HomeKit / Google voice
 //! surfaces will mishear, confuse, or act on dangerously.
 //!
-//! Pure over the `/api/states` payload, so it reads nothing beyond what
-//! `homeassistant.entities` already returns and never calls a service.
+//! Pure over the `/api/states` payload; it never calls a service.
 #![allow(clippy::disallowed_types)]
 
 use std::collections::BTreeMap;
 
 use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
-
-use crate::tools::make_client;
 
 /// Domains a voice command can actuate. Sensors and other read-only entities
 /// are skipped: a poor sensor name is noise, not a misfire.
@@ -213,16 +210,6 @@ pub fn audit(states: &Value) -> VoiceAudit {
         checked: entities.len(),
         findings,
     }
-}
-
-#[endpoint_tool(
-    id = "01a267f0-b400-762a-9503-8713fa201230",
-    description = "**Audit entity names for voice control.** Read-only: lists controllable entities whose names are missing, ambiguous, duplicated, carry id slugs, or mark power-critical switches that should not be exposed to voice.",
-    domain = "homeassistant",
-    verb = "voice-audit"
-)]
-async fn ha_voice_audit(client: Client) -> Result<VoiceAudit> {
-    Ok(audit(&client.entity_list(None).await?))
 }
 
 #[cfg(test)]

@@ -37,21 +37,20 @@ docker compose pull && docker compose up -d
 ```
 
 Home Assistant publishes `stable`, `beta`, and `dev` tags on
-`ghcr.io/home-assistant/home-assistant`. With orca, `homeassistant.update`
-(`--channel stable|beta|dev`) does this for Docker or LXC.
+`ghcr.io/home-assistant/home-assistant`. The plugin's `lifecycle::upgrade` function does this for Docker or LXC; it
+registers no operation until the core `workload` seam lands.
 
 ## Extra mounts
 
-`homeassistant.install --mount HOST:CONTAINER[:ro|:rw]` (repeatable) binds
+The plugin's `lifecycle::install` (`mounts`: `HOST:CONTAINER[:ro|:rw]`) binds
 host paths such as a media share or a backup target into the container.
 Host paths must sit under `/mnt/`, `/media/`, `/srv/` or `/data/`; paths may
 only use `A-Z a-z 0-9 . _ / -`. `/config`, `/etc/localtime`, and `/run/dbus` are
-reserved targets, and two mounts may not share a target. `install` executes by default; `--dry-run`
-validates the mounts and returns the planned steps. `install` and
-`upgrade` require the `admin` role, for dry runs too.
+reserved targets, and two mounts may not share a target.A dry run
+validates the mounts and returns the planned steps.
 
 - **Docker:** mounts are written to `compose.mounts.yml` beside `compose.yml`
-  and passed as a second `-f`. `homeassistant.upgrade` includes that override
+  and passed as a second `-f`. `upgrade` includes that override
   whenever it exists, so upgrades keep the mounts.
 - **LXC:** `provision.sh --mount` adds `mp1`, `mp2`, … to the CT (`mp0` is
   `/config`). Each host path appears at the same container path inside both the
@@ -77,9 +76,9 @@ by extracting the archive back over `/config` (with the container stopped) and
 starting it again; run `sha256sum -c "$f.sha256"` first and do not restore an
 archive that fails it.
 
-With orca, `homeassistant.backup` / `homeassistant.restore` perform exactly
-this. Both execute by default (`--dry-run` previews), and both require the
-`admin` role, for dry runs too. `backup` writes a
+With orca, `service.backup` / `service.restore` snapshot `/config` through the
+generic backup. The plugin's `lifecycle::backup_config` / `restore_config`
+functions perform the steps above: `backup_config` writes a
 `<archive>.sha256` sidecar and re-verifies it; `restore` verifies the archive
 against that sidecar (on dry runs too) and refuses a missing, malformed, or
 mismatched checksum. Restore copies the archive into a private 0700
@@ -91,22 +90,14 @@ also available for in-app snapshots.
 
 ## Configuring an orca endpoint
 
-To drive a running instance through orca's `homeassistant.*` tools, register it
-with a long-lived access token (HA profile → Security → Long-lived access
-tokens):
-
-```sh
-orca homeassistant.create --name home --base-url http://<host>:8123 --token <token>
-orca homeassistant.entities --domain light
-orca homeassistant.service --service-domain light --service-name turn_on --entity-id light.example
-```
-
-The token is stored as a secret. See the [README](../README.md) for the full
-tool list.
+Register a running instance with a long-lived access token (HA profile →
+Security → Long-lived access tokens) through the generated endpoint registry:
+`name`, `base_url` (`http://<host>:8123`), `token`, `enabled`. The token is
+stored as a secret. `service.status` then reports the instance's version.
 
 ## Voice naming audit
 
-`homeassistant.voice-audit` reads `/api/states` and reports controllable
+The plugin's `voice::audit` reads `/api/states` and reports controllable
 entities (lights, switches, locks, media players, scenes, …) whose names voice
 assistants handle badly. It is read-only and calls no service.
 

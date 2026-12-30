@@ -1,15 +1,8 @@
-//! Home Assistant deployment lifecycle tool surface.
-//!
-//! Net-new over the API/registry surface: these `#[orca_tool]`s own the full
-//! deploy lifecycle of a Home Assistant instance — provision, version bump, and
-//! config backup/restore — driving the host's container runtime (`pct` for
-//! Proxmox LXC, `docker` for Compose) and `tar` for the `/config` volume through
-//! `plugin_toolkit::process::Command`. There is no parallel shell glue: the bootstrap
-//! scripts in `scripts/` + `lxc/` are the curl-bootstrap payload these tools
-//! orchestrate, and every capability is reachable as an orca tool.
-//!
-//! Imports flow through `plugin_toolkit::prelude::*` only — the toolkit is the
-//! single gateway.
+//! Home Assistant deployment lifecycle: provision, version bump, and `/config`
+//! backup/restore, driving `pct` (Proxmox LXC) or `docker` (Compose) and `tar`
+//! through `plugin_toolkit::process::Command`. Plain functions with no
+//! operation registered; the bootstrap scripts in `scripts/` and `lxc/` are the
+//! payload they orchestrate.
 
 use std::path::Path;
 
@@ -40,7 +33,7 @@ pub enum Runtime {
     Lxc,
 }
 
-/// Release channel for `homeassistant.update`. Maps to a container image tag.
+/// Release channel for [`upgrade`]. Maps to a container image tag.
 #[derive(
     Clone,
     Copy,
@@ -77,7 +70,7 @@ impl Channel {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// homeassistant.install — provision a Docker or LXC deployment
+// install — provision a Docker or LXC deployment
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(
@@ -202,19 +195,7 @@ fn install_plan(args: &HaInstallArgs) -> Result<(Vec<crate::mounts::BindMount>, 
     Ok((mounts, steps))
 }
 
-#[orca_tool(
-    id = "01a267ee-f4d8-7698-b3d7-3e7328286ae3",
-    domain = "homeassistant",
-    verb = "install",
-    role = "admin",
-    description = "**Provision a Home Assistant deployment.** On `docker`, brings up the Compose stack (host networking + persistent `/config`). On `lxc`, runs the Proxmox `provision.sh` bootstrap (create CT, install, start)."
-)]
-async fn ha_install(args: HaInstallArgs, ctx: &ToolCtx) -> Result<HaInstallOutput> {
-    crate::authz::require_admin(ctx)?;
-    install(&args).await
-}
-
-async fn install(args: &HaInstallArgs) -> Result<HaInstallOutput> {
+pub async fn install(args: &HaInstallArgs) -> Result<HaInstallOutput> {
     let (mounts, steps) = install_plan(args)?;
     let plan = steps.iter().map(Step::describe).collect();
     if args.dry_run {
@@ -249,7 +230,7 @@ async fn install(args: &HaInstallArgs) -> Result<HaInstallOutput> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// homeassistant.update — channel-aware image/version bump
+// update — channel-aware image/version bump
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(
@@ -309,18 +290,6 @@ pub struct HaUpdateOutput {
     pub log: String,
 }
 
-#[orca_tool(
-    id = "01a267ee-f4d8-736a-9d74-4e3ada2afdd6",
-    domain = "homeassistant",
-    verb = "upgrade",
-    role = "admin",
-    description = "**Upgrade a Home Assistant deployment** to the head of a release channel. On `docker`, re-pulls the channel image tag and recreates the container. On `lxc`, pulls the new container image inside the CT and restarts the service. Executes unless `dry_run` is set. Distinct from `homeassistant.update`, which edits endpoint registry metadata (base_url/token/enabled) and never touches the deployment."
-)]
-async fn ha_upgrade(args: HaUpdateArgs, ctx: &ToolCtx) -> Result<HaUpdateOutput> {
-    crate::authz::require_admin(ctx)?;
-    upgrade(&args).await
-}
-
 fn upgrade_plan(args: &HaUpdateArgs) -> Result<Vec<Vec<String>>> {
     let image = format!(
         "ghcr.io/home-assistant/home-assistant:{}",
@@ -357,7 +326,7 @@ fn upgrade_plan(args: &HaUpdateArgs) -> Result<Vec<Vec<String>>> {
     })
 }
 
-async fn upgrade(args: &HaUpdateArgs) -> Result<HaUpdateOutput> {
+pub async fn upgrade(args: &HaUpdateArgs) -> Result<HaUpdateOutput> {
     let steps = upgrade_plan(args)?;
     let plan = steps.iter().map(|a| a.join(" ")).collect();
     let image_tag = args.channel.image_tag().to_string();
@@ -385,7 +354,7 @@ async fn upgrade(args: &HaUpdateArgs) -> Result<HaUpdateOutput> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// homeassistant.backup — tar the /config volume to a destination
+// backup — tar the /config volume to a destination
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Suffix of the checksum sidecar written next to every archive.
@@ -433,20 +402,7 @@ pub struct HaBackupOutput {
     pub sha256: Option<String>,
 }
 
-#[orca_tool(
-    id = "01a267ee-f4d8-7c83-a753-22065ed02fde",
-    domain = "homeassistant",
-    verb = "backup",
-    role = "admin",
-    description = "**Back up the Home Assistant `/config` volume** to a `.tar.gz` in the destination directory, plus a `.sha256` sidecar that `restore` verifies. The regenerable `home-assistant.log`, `deps/`, and `tts/` trees are excluded. Executes unless `dry_run` is set."
-)]
-async fn ha_backup(args: HaBackupArgs, ctx: &ToolCtx) -> Result<HaBackupOutput> {
-    crate::authz::require_admin(ctx)?;
-    backup_config(&args).await
-}
-
-/// Archive logic, independent of the tool context so it is directly testable.
-async fn backup_config(args: &HaBackupArgs) -> Result<HaBackupOutput> {
+pub async fn backup_config(args: &HaBackupArgs) -> Result<HaBackupOutput> {
     let config = Path::new(&args.config_path);
     if !config.is_dir() {
         bail!("config path '{}' is not a directory", args.config_path);
@@ -572,7 +528,7 @@ fn verify_archive(archive: &str) -> Result<(String, PrivateCopy)> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// homeassistant.restore — restore the /config volume from a tarball
+// restore — restore the /config volume from a tarball
 // ═══════════════════════════════════════════════════════════════════════════
 
 #[derive(
@@ -617,20 +573,7 @@ pub struct HaRestoreOutput {
     pub config_path: String,
 }
 
-#[orca_tool(
-    id = "01a267ee-f4d8-7564-9d72-e0c5ab74cc68",
-    domain = "homeassistant",
-    verb = "restore",
-    role = "admin",
-    description = "**Restore the Home Assistant `/config` volume** from a `.tar.gz` produced by `homeassistant.backup`. The archive is checksum-verified against its `.sha256` sidecar first, on dry runs too. The service should be stopped before an executed restore; this tool only extracts over the config dir."
-)]
-async fn ha_restore(args: HaRestoreArgs, ctx: &ToolCtx) -> Result<HaRestoreOutput> {
-    crate::authz::require_admin(ctx)?;
-    restore_config(args).await
-}
-
-/// Extraction logic, independent of the tool context so it is directly testable.
-async fn restore_config(args: HaRestoreArgs) -> Result<HaRestoreOutput> {
+pub async fn restore_config(args: HaRestoreArgs) -> Result<HaRestoreOutput> {
     if !Path::new(&args.from).is_file() {
         bail!("backup tarball '{}' not found", args.from);
     }
@@ -691,28 +634,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn install_and_upgrade_refuse_non_admin_even_on_dry_run() {
-        use crate::authz::testing::{assert_refused, ctx};
-        for c in [ctx(None), ctx(Some("user"))] {
-            let err = ha_install(install_args(Runtime::Docker, &[], false), &c)
-                .await
-                .unwrap_err();
-            assert_refused(&err);
-            let err = ha_upgrade(upgrade_args(Runtime::Docker, None, false), &c)
-                .await
-                .unwrap_err();
-            assert_refused(&err);
-        }
-        let out = ha_upgrade(
-            upgrade_args(Runtime::Docker, None, false),
-            &ctx(Some("admin")),
-        )
-        .await
-        .unwrap();
-        assert!(out.dry_run);
-    }
-
-    #[tokio::test]
     async fn install_defaults_to_dry_run_plan() {
         let out = install(&install_args(
             Runtime::Docker,
@@ -761,35 +682,6 @@ mod tests {
             .err()
             .unwrap();
         assert!(err.to_string().contains("reserved"), "{err}");
-    }
-
-    #[tokio::test]
-    async fn backup_and_restore_refuse_non_admin_even_on_dry_run() {
-        use crate::authz::testing::{assert_refused, ctx};
-        let tmp = tempfile::tempdir().unwrap();
-        let config = fixture_config(tmp.path());
-        let dest = tmp.path().join("backups");
-        for c in [ctx(None), ctx(Some("user"))] {
-            let args = HaBackupArgs {
-                config_path: config.to_string_lossy().into_owned(),
-                destination: dest.to_string_lossy().into_owned(),
-                dry_run: true,
-            };
-            assert_refused(&ha_backup(args, &c).await.unwrap_err());
-            let args = HaRestoreArgs {
-                from: "/nonexistent/x.tar.gz".into(),
-                config_path: "/nonexistent/c".into(),
-                dry_run: true,
-            };
-            // Refused before the missing archive is even noticed.
-            assert_refused(&ha_restore(args, &c).await.unwrap_err());
-        }
-        let args = HaBackupArgs {
-            config_path: config.to_string_lossy().into_owned(),
-            destination: dest.to_string_lossy().into_owned(),
-            dry_run: true,
-        };
-        assert!(ha_backup(args, &ctx(Some("admin"))).await.unwrap().dry_run);
     }
 
     #[tokio::test]
