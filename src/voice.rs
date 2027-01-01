@@ -1,19 +1,9 @@
-//! Voice-naming audit: flags entity names that Assist / HomeKit / Google voice
-//! surfaces will mishear, confuse, or act on dangerously.
-//!
-//! Pure over the `/api/states` payload, so it reads nothing beyond what
-//! `homeassistant.entities` already returns and never calls a service.
 #![allow(clippy::disallowed_types)]
 
 use std::collections::BTreeMap;
 
-use plugin_toolkit::prelude::*;
 use plugin_toolkit::serde_json::Value;
 
-use crate::tools::make_client;
-
-/// Domains a voice command can actuate. Sensors and other read-only entities
-/// are skipped: a poor sensor name is noise, not a misfire.
 const CONTROLLABLE: &[&str] = &[
     "climate",
     "cover",
@@ -28,15 +18,10 @@ const CONTROLLABLE: &[&str] = &[
     "vacuum",
     "valve",
 ];
-
-/// Names that say what a device is but not where or which one.
 const GENERIC: &[&str] = &[
     "area", "dimmer", "fan", "lamp", "light", "lights", "lock", "main", "outlet", "overhead",
     "plug", "scene", "screen", "speaker", "switch", "tv",
 ];
-
-/// Name fragments marking a load whose accidental "turn off" takes down
-/// infrastructure or media playback.
 const POWER_CRITICAL: &[&str] = &[
     "server",
     "media center",
@@ -65,15 +50,10 @@ const POWER_CRITICAL: &[&str] = &[
 #[schemars(crate = "plugin_toolkit::schemars")]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceIssue {
-    /// No `friendly_name`; voice falls back to the entity id.
     MissingName,
-    /// Name is a bare device word ("Speaker", "Overhead").
     Ambiguous,
-    /// Another controllable entity has the same name (case-insensitive).
     Duplicate,
-    /// Name carries an id fragment: an underscore or a trailing serial number.
     LeakedSlug,
-    /// Name or entity id marks power-critical load; keep it out of voice exposure.
     PowerCritical,
 }
 
@@ -105,9 +85,7 @@ pub struct VoiceFinding {
 #[schemars(crate = "plugin_toolkit::schemars")]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceAudit {
-    /// Controllable entities examined.
     pub checked: usize,
-    /// Entities with at least one issue, sorted by entity id.
     pub findings: Vec<VoiceFinding>,
 }
 
@@ -124,8 +102,6 @@ fn has_leaked_slug(name: &str) -> bool {
     if name.contains('_') {
         return true;
     }
-    // A word mixing letters with a 3+ digit run ("googlehome7284") is a serial,
-    // not a name; "Bedroom 2" is fine.
     name.split_whitespace().any(|w| {
         let digits = w.chars().filter(char::is_ascii_digit).count();
         digits >= 3 && w.chars().any(|c| c.is_ascii_alphabetic())
@@ -144,14 +120,10 @@ fn is_power_critical(name: &str) -> bool {
 fn word_bounded(s: &str, start: usize, len: usize) -> bool {
     let before = s[..start].chars().next_back();
     let after = s[start + len..].chars().next();
-    // A trailing "s" keeps plurals ("Servers") matching.
     let edge = |c: Option<char>| c.is_none_or(|c| !c.is_ascii_alphanumeric());
     edge(before)
         && (edge(after) || (after == Some('s') && edge(s[start + len + 1..].chars().next())))
 }
-
-/// Audits a `/api/states` array. Non-array input or entries without an
-/// `entity_id` are skipped.
 pub fn audit(states: &Value) -> VoiceAudit {
     let entities: Vec<(String, Option<String>)> = states
         .as_array()
@@ -195,7 +167,6 @@ pub fn audit(states: &Value) -> VoiceAudit {
                     }
                 }
             }
-            // The id catches a renamed load ("switch.office_servers" called "Desk").
             let object_id = id.split_once('.').map_or("", |(_, o)| o).replace('_', " ");
             if is_power_critical(&object_id) || name.as_deref().is_some_and(is_power_critical) {
                 issues.push(VoiceIssue::PowerCritical);
@@ -213,16 +184,6 @@ pub fn audit(states: &Value) -> VoiceAudit {
         checked: entities.len(),
         findings,
     }
-}
-
-#[endpoint_tool(
-    id = "01a267f0-b400-762a-9503-8713fa201230",
-    description = "**Audit entity names for voice control.** Read-only: lists controllable entities whose names are missing, ambiguous, duplicated, carry id slugs, or mark power-critical switches that should not be exposed to voice.",
-    domain = "homeassistant",
-    verb = "voice-audit"
-)]
-async fn ha_voice_audit(client: Client) -> Result<VoiceAudit> {
-    Ok(audit(&client.entity_list(None).await?))
 }
 
 #[cfg(test)]

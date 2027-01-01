@@ -1,21 +1,47 @@
-//! Home Assistant REST client + `#[orca_tool]` surface.
-// serde_json::Value is intentional: HA entity state attributes are
-// free-form by design — each integration defines its own attribute schema.
 #![allow(clippy::disallowed_types)]
 
-pub(crate) mod authz;
 pub mod backups;
-pub mod lifecycle;
-pub mod mounts;
+pub mod diagnostics;
+pub mod home;
+pub mod instance;
 pub mod supervisor;
 pub mod tools;
 pub mod voice;
 
-/// Zero-cost link anchor. The `[[bin]]` entrypoint calls this from `main` so the
-/// linker retains this rlib and, with it, every `#[orca_tool]` inventory item in
-/// [`tools`] and [`lifecycle`]. Without a reference from the bin, the whole rlib
-/// (and its tool surface) is dropped at link time. See `src/main.rs`.
 pub fn link_anchor() {}
+
+use plugin_toolkit::service::{Runtime, ServiceBackend, ServiceCapability};
+
+#[derive(Debug, Clone, Copy)]
+pub struct HaService;
+
+impl ServiceBackend for HaService {
+    fn provider(&self) -> &str {
+        "homeassistant"
+    }
+
+    fn runtimes(&self) -> Vec<Runtime> {
+        vec![Runtime::Docker, Runtime::Podman, Runtime::Lxc, Runtime::Vm]
+    }
+
+    fn capabilities(&self) -> Vec<ServiceCapability> {
+        vec![
+            ServiceCapability::Deploy,
+            ServiceCapability::Backup,
+            ServiceCapability::Restore,
+            ServiceCapability::Configure,
+            ServiceCapability::Status,
+        ]
+    }
+
+    fn default_port(&self) -> u16 {
+        8123
+    }
+
+    fn data_paths(&self) -> Vec<String> {
+        vec!["/config".to_string()]
+    }
+}
 
 use plugin_toolkit::http::{Client as HttpClient, HttpError};
 use plugin_toolkit::scrub::REDACTED;
@@ -80,10 +106,6 @@ impl Config {
     }
 }
 
-// Hand-rolled error (Display/Error/From) rather than `#[derive(thiserror::Error)]`:
-// thiserror 1.x's derive emits bare `thiserror::` paths with no `crate = ...`
-// escape hatch, so it can't route through `plugin_toolkit::thiserror`. Same
-// approach as the ntfy plugin's `NtfyError`.
 #[derive(Debug)]
 pub enum HaError {
     Http(HttpError),
@@ -116,13 +138,13 @@ impl From<HttpError> for HaError {
     }
 }
 
-#[plugin_toolkit::derive::orca_struct]
+#[plugin_toolkit::prelude::orca::object]
 pub struct ServiceCall {
     pub domain: String,
     pub service: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[orca(optional)]
     pub entity_id: Option<String>,
-    #[serde(default)]
+    #[orca(default)]
     pub data: Map<String, Value>,
 }
 
@@ -144,11 +166,6 @@ impl Client {
         Self { cfg, http }
     }
 
-    /// List all entities, optionally filtered by domain (light, sensor, …).
-    ///
-    /// HA's `GET /api/states` has no server-side domain filter — it ignores an
-    /// unknown query param and returns every entity — so the filter is applied
-    /// client-side by the `<domain>.` entity_id prefix.
     pub async fn entity_list(&self, domain: Option<&str>) -> Result<Value, HaError> {
         let resp = self
             .http
@@ -177,7 +194,6 @@ impl Client {
         Ok(body)
     }
 
-    /// Fetch the current state of one entity.
     pub async fn entity_state(&self, entity_id: &str) -> Result<Value, HaError> {
         if entity_id.is_empty() {
             return Err(HaError::MissingEntityId);
@@ -194,12 +210,10 @@ impl Client {
             .unwrap_or_else(|_| Value::String(resp.text())))
     }
 
-    /// List automations (entity_list filtered to domain=automation).
     pub async fn automation_list(&self) -> Result<Value, HaError> {
         self.entity_list(Some("automation")).await
     }
 
-    /// Invoke a Home Assistant service (light.turn_on, switch.toggle, …).
     pub async fn service_call(&self, call: &ServiceCall) -> Result<Value, HaError> {
         if call.domain.is_empty() || call.service.is_empty() {
             return Err(HaError::MissingService);
@@ -273,8 +287,6 @@ mod tests {
 
     #[tokio::test]
     async fn entity_list_with_domain_filter() {
-        // HA returns ALL entities regardless of any query param; the domain
-        // filter must be applied client-side by entity_id prefix.
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/api/states"))

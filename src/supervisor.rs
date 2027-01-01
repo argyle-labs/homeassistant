@@ -393,7 +393,7 @@ impl Client {
         &self,
         name: &str,
         change: &MountChange,
-        execute: bool,
+        apply: bool,
         resolve: impl Fn(&str) -> Result<plugin_toolkit::secrets::Secret<String>>,
     ) -> Result<HaMountRepair> {
         let name = mount_name(name)?;
@@ -411,7 +411,7 @@ impl Client {
             update_body(&raw, change, Some(String::new()))?;
         }
         let steps = plan(name, change);
-        if !execute {
+        if !apply {
             return Ok(HaMountRepair {
                 dry_run: true,
                 mount: name.to_string(),
@@ -483,7 +483,7 @@ impl Client {
         })
     }
 
-    pub async fn mount_heal(&self, execute: bool) -> Result<HaMountHeal> {
+    pub async fn mount_heal(&self, apply: bool) -> Result<HaMountHeal> {
         let (mounts, resolution) = self.mounts_raw().await?;
         let targets: Vec<HaMount> = parse_mounts(&mounts, &resolution)
             .mounts
@@ -494,9 +494,9 @@ impl Client {
             .iter()
             .map(|m| format!("POST /mounts/{}/reload", m.name))
             .collect();
-        if !execute || targets.is_empty() {
+        if !apply || targets.is_empty() {
             return Ok(HaMountHeal {
-                dry_run: !execute,
+                dry_run: !apply,
                 plan,
                 mounts: targets
                     .into_iter()
